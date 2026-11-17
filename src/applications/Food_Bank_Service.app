@@ -6,6 +6,10 @@
     </brand>
     <description>Food Bank Service Application</description>
     <formFactors>Large</formFactors>
+    <isNavAutoTempTabsDisabled>false</isNavAutoTempTabsDisabled>
+    <isNavPersonalizationDisabled>false</isNavPersonalizationDisabled>
+    <isNavTabPersistenceDisabled>false</isNavTabPersistenceDisabled>
+    <isOmniPinnedViewEnabled>false</isOmniPinnedViewEnabled>
     <label>Food Bank Service</label>
     <navType>Standard</navType>
     <tabs>standard-Event</tabs>
