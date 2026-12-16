@@ -8,7 +8,9 @@ Steps in sfdx / cci for deploying
 
 3) python .\resource-bundles\Angular.resource\buildstatic.py
 
-4) cci task run deploy --org prod.wcfb
+4) DryRun: cci task run deploy --org prod.wcfb --check_only True
+
+5) Deploy: cci task run deploy --org prod.wcfb
 
 
 helper stuff

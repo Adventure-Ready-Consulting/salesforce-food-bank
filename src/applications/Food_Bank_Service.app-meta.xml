@@ -20,6 +20,7 @@
     <tabs>standard-Contact</tabs>
     <tabs>standard-report</tabs>
     <tabs>standard-Dashboard</tabs>
+    <tabs>Online_Reservations</tabs>
     <tabs>npsp__Contact_Merge</tabs>
     <uiType>Lightning</uiType>
 </CustomApplication>
