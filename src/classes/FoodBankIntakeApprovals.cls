@@ -18,6 +18,7 @@ public with sharing class FoodBankIntakeApprovals {
         public String billingPostalCode {get;set;}
         public Integer exactMatches {get;set;}
         public List<Contact> members {get;set;}
+        public Map<Id, Id> suggestedMatches {get;set;}
     }
     private static void authorize() {
         if (!Schema.sObjectType.Account.isCreateable() || !Schema.sObjectType.Contact.isCreateable() ||
@@ -57,7 +58,7 @@ public with sharing class FoodBankIntakeApprovals {
     public static String decide(Id primaryId, String decision) {
         authorize();
         if (primaryId == null || (decision != 'Approved' && decision != 'Rejected')) throw new ApprovalException('Invalid approval request.');
-        return processDecision(primaryId, decision, null);
+        return processDecision(primaryId, decision, null, null);
     }
 
     public static List<DuplicateHousehold> findDuplicates(Id primaryId) {
@@ -65,7 +66,7 @@ public with sharing class FoodBankIntakeApprovals {
         Set<String> firstNames = new Set<String>();
         Set<String> lastNames = new Set<String>();
         Set<Date> birthdates = new Set<Date>();
-        Set<String> identityKeys = new Set<String>();
+        Map<String, Id> intakeIdsByIdentity = new Map<String, Id>();
         for (SObject member : loadPendingHousehold(primaryId, false, false)) {
             String first = (String)member.get('First_Name__c');
             String last = (String)member.get('Last_Name__c');
@@ -75,26 +76,31 @@ public with sharing class FoodBankIntakeApprovals {
             firstNames.add(first.trim());
             lastNames.add(last.trim());
             birthdates.add(birthdate);
-            identityKeys.add(identity);
+            intakeIdsByIdentity.put(identity, intakeIdsByIdentity.containsKey(identity) ? null : member.Id);
         }
 
         List<DuplicateHousehold> result = new List<DuplicateHousehold>();
-        if (identityKeys.isEmpty()) return result;
+        if (intakeIdsByIdentity.isEmpty()) return result;
         Map<Id, DuplicateHousehold> candidates = new Map<Id, DuplicateHousehold>();
+        Map<Id, Map<String, Id>> contactIdsByAccount = new Map<Id, Map<String, Id>>();
         for (Contact contact : [
-            SELECT AccountId, FirstName, LastName, Birthdate FROM Contact
+            SELECT Id, AccountId, FirstName, LastName, Birthdate FROM Contact
             WHERE Account.RecordType.DeveloperName = 'HH_Account'
             AND FirstName IN :firstNames AND LastName IN :lastNames AND Birthdate IN :birthdates WITH USER_MODE
         ]) {
             String identity = identityKey(nameKey(contact.FirstName, contact.LastName), contact.Birthdate);
-            if (!identityKeys.contains(identity)) continue;
+            if (!intakeIdsByIdentity.containsKey(identity)) continue;
             if (!candidates.containsKey(contact.AccountId)) {
                 DuplicateHousehold candidate = new DuplicateHousehold();
                 candidate.exactMatches = 0;
                 candidate.members = new List<Contact>();
+                candidate.suggestedMatches = new Map<Id, Id>();
                 candidates.put(contact.AccountId, candidate);
+                contactIdsByAccount.put(contact.AccountId, new Map<String, Id>());
             }
             candidates.get(contact.AccountId).exactMatches++;
+            Map<String, Id> contactIds = contactIdsByAccount.get(contact.AccountId);
+            contactIds.put(identity, contactIds.containsKey(identity) ? null : contact.Id);
         }
 
         if (candidates.isEmpty()) return result;
@@ -109,6 +115,12 @@ public with sharing class FoodBankIntakeApprovals {
             candidate.billingStreet = account.BillingStreet;
             candidate.billingCity = account.BillingCity;
             candidate.billingPostalCode = account.BillingPostalCode;
+            Map<String, Id> contactIds = contactIdsByAccount.get(account.Id);
+            for (String identity : contactIds.keySet()) {
+                Id contactId = contactIds.get(identity);
+                Id intakeId = intakeIdsByIdentity.get(identity);
+                if (contactId != null && intakeId != null) candidate.suggestedMatches.put(contactId, intakeId);
+            }
             result.add(candidate);
         }
         for (Contact contact : [
@@ -121,11 +133,15 @@ public with sharing class FoodBankIntakeApprovals {
     }
 
     public static String mergeIntoHousehold(Id primaryId, Id accountId) {
+        return mergeIntoHousehold(primaryId, accountId, null);
+    }
+
+    public static String mergeIntoHousehold(Id primaryId, Id accountId, Map<Id, Id> assignments) {
         authorize();
         if (primaryId == null || accountId == null || !Schema.sObjectType.Contact.isUpdateable()) {
             throw new ApprovalException('You need permission to edit contacts and a valid household to merge.');
         }
-        return processDecision(primaryId, 'Approved', accountId);
+        return processDecision(primaryId, 'Approved', accountId, assignments);
     }
 
     private static List<SObject> loadPendingHousehold(Id primaryId, Boolean lockRecords, Boolean mergeDetails) {
@@ -148,7 +164,7 @@ public with sharing class FoodBankIntakeApprovals {
         return members;
     }
 
-    private static String processDecision(Id primaryId, String decision, Id accountId) {
+    private static String processDecision(Id primaryId, String decision, Id accountId, Map<Id, Id> assignments) {
         Savepoint sp = Database.setSavepoint();
         try {
             List<SObject> members = loadPendingHousehold(primaryId, true, accountId != null);
@@ -168,7 +184,7 @@ public with sharing class FoodBankIntakeApprovals {
                 return 'Rejected';
             }
             if (accountId != null) {
-                mergeContacts(accountId, members);
+                mergeContacts(accountId, members, assignments);
             } else {
                 List<RecordType> householdRecordTypes = [
                     SELECT Id FROM RecordType
@@ -217,7 +233,7 @@ public with sharing class FoodBankIntakeApprovals {
         }
     }
 
-    private static void mergeContacts(Id accountId, List<SObject> members) {
+    private static void mergeContacts(Id accountId, List<SObject> members, Map<Id, Id> assignments) {
         List<Account> accounts = [
             SELECT Id FROM Account WHERE Id = :accountId AND RecordType.DeveloperName = 'HH_Account'
             WITH USER_MODE FOR UPDATE
@@ -225,38 +241,60 @@ public with sharing class FoodBankIntakeApprovals {
         if (accounts.isEmpty()) throw new ApprovalException('The selected Household Account is unavailable.');
 
         Map<String, List<Id>> contactIdsByIdentity = new Map<String, List<Id>>();
+        Set<Id> householdContactIds = new Set<Id>();
         for (Contact contact : [
             SELECT Id, FirstName, LastName, Birthdate FROM Contact WHERE AccountId = :accountId
             WITH USER_MODE FOR UPDATE
         ]) {
+            householdContactIds.add(contact.Id);
             String identity = identityKey(nameKey(contact.FirstName, contact.LastName), contact.Birthdate);
             if (identity == null) continue;
             if (!contactIdsByIdentity.containsKey(identity)) contactIdsByIdentity.put(identity, new List<Id>());
             contactIdsByIdentity.get(identity).add(contact.Id);
         }
+        Map<Id, Id> contactByIntake = new Map<Id, Id>();
+        if (assignments != null) {
+            Set<Id> intakeIds = new Map<Id, SObject>(members).keySet();
+            for (Id contactId : assignments.keySet()) {
+                Id intakeId = assignments.get(contactId);
+                if (!householdContactIds.contains(contactId) || !intakeIds.contains(intakeId)) {
+                    throw new ApprovalException('A selected match is no longer part of this household or intake. Refresh the list.');
+                }
+                if (contactByIntake.containsKey(intakeId)) {
+                    throw new ApprovalException('Select each intake member at most once.');
+                }
+                contactByIntake.put(intakeId, contactId);
+            }
+        }
         List<Contact> inserts = new List<Contact>();
         Map<Id, Contact> updates = new Map<Id, Contact>();
         List<Contact> linkedContacts = new List<Contact>();
+        Boolean hasExactMatch = false;
         for (SObject member : members) {
             String first = (String)member.get('First_Name__c');
             String last = (String)member.get('Last_Name__c');
             Date birthdate = (Date)member.get('Birthdate__c');
             List<Id> matches = contactIdsByIdentity.get(identityKey(nameKey(first, last), birthdate));
-            Contact contact;
-            if (matches == null) {
-                contact = new Contact(AccountId = accountId, FirstName = first, LastName = last, Birthdate = birthdate);
-                inserts.add(contact);
-            } else {
+            hasExactMatch = hasExactMatch || matches != null;
+            Id contactId = contactByIntake.get(member.Id);
+            if (assignments == null && matches != null) {
                 if (matches.size() > 1 || updates.containsKey(matches[0])) {
                     throw new ApprovalException('More than one member or contact has the same name and birthdate. Review those records before merging.');
                 }
-                contact = new Contact(Id = matches[0]);
+                contactId = matches[0];
+            }
+            Contact contact;
+            if (contactId == null) {
+                contact = new Contact(AccountId = accountId, FirstName = first, LastName = last, Birthdate = birthdate);
+                inserts.add(contact);
+            } else {
+                contact = new Contact(Id = contactId);
                 updates.put(contact.Id, contact);
             }
             copyIntakeDetails(contact, member, members[0]);
             linkedContacts.add(contact);
         }
-        if (updates.isEmpty()) {
+        if (!hasExactMatch) {
             throw new ApprovalException('The selected household no longer has a contact with matching first name, last name, and birthdate. Refresh the list.');
         }
         List<Contact> contactChanges = new List<Contact>();

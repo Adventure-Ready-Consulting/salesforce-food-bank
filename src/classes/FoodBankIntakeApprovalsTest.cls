@@ -169,6 +169,8 @@ private class FoodBankIntakeApprovalsTest {
         System.assertEquals(candidate.Id, matches[0].id);
         System.assertEquals(2, matches[0].members.size());
         System.assertEquals(1, matches[0].exactMatches);
+        System.assertEquals(1, matches[0].suggestedMatches.size());
+        System.assert(matches[0].suggestedMatches.values().contains(child.Id));
     }
 
     @IsTest static void mergeUpdatesOnlyCompleteMatchesAndLinksEveryIntake() {
@@ -220,6 +222,55 @@ private class FoodBankIntakeApprovalsTest {
             if (row.Id == primaryId) System.assertEquals(exact.Id, linkedId);
             else System.assert(!existingNonmatches.contains(linkedId));
         }
+    }
+
+    @IsTest static void manualMatchesLinkExistingContactsAndLeaveUnassignedMembersToInsert() {
+        Date birthday = Date.newInstance(1983, 1, 20);
+        Account household = existingHousehold();
+        Contact exact = new Contact(AccountId = household.Id, FirstName = 'Alex', LastName = 'Assigned', Birthdate = birthday);
+        Contact manual = new Contact(AccountId = household.Id, FirstName = 'Drew', LastName = 'Assigned');
+        Account otherHousehold = existingHousehold();
+        Contact other = new Contact(AccountId = otherHousehold.Id, FirstName = 'Other', LastName = 'Assigned');
+        insert new List<Contact>{exact, manual, other};
+
+        SObject primary = intake('Alex', 'Assigned', true, null, 'Pending');
+        primary.put('Birthdate__c', birthday);
+        insert primary;
+        SObject selected = intake('Andrew', 'Assigned', false, primary.Id, 'Pending');
+        selected.put('Birthdate__c', birthday.addYears(5));
+        selected.put('Phone__c', '206-555-0133');
+        SObject unassigned = intake('Casey', 'Assigned', false, primary.Id, 'Pending');
+        insert new List<SObject>{selected, unassigned};
+
+        Test.startTest();
+        Map<Id, Id> defaults = FoodBankService.findIntakeDuplicates(primary.Id)[0].suggestedMatches;
+        System.assertEquals(new Map<Id, Id>{exact.Id => primary.Id}, defaults);
+        try {
+            FoodBankIntakeApprovals.mergeIntoHousehold(primary.Id, household.Id, new Map<Id, Id>{other.Id => selected.Id});
+            System.assert(false, 'A Contact in another Account must be rejected.');
+        } catch (FoodBankIntakeApprovals.ApprovalException e) {
+            System.assert(e.getMessage().contains('no longer part of this household or intake'));
+        }
+        try {
+            FoodBankIntakeApprovals.mergeIntoHousehold(primary.Id, household.Id,
+                new Map<Id, Id>{exact.Id => primary.Id, manual.Id => primary.Id});
+            System.assert(false, 'Assigning one intake member twice must be rejected.');
+        } catch (FoodBankIntakeApprovals.ApprovalException e) {
+            System.assert(e.getMessage().contains('Select each intake member at most once'));
+        }
+        defaults.put(manual.Id, selected.Id);
+        System.assertEquals('Approved', FoodBankService.mergeIntakeWithMatches(primary.Id, household.Id, JSON.serialize(defaults)));
+        Test.stopTest();
+
+        Contact updated = [SELECT FirstName, LastName, Birthdate, Phone FROM Contact WHERE Id = :manual.Id];
+        System.assertEquals('Drew', updated.FirstName);
+        System.assertEquals('Assigned', updated.LastName);
+        System.assertEquals(null, updated.Birthdate, 'Manual selection preserves the stored DOB.');
+        System.assertEquals('206-555-0133', updated.Phone);
+        System.assertEquals(3, [SELECT COUNT() FROM Contact WHERE AccountId = :household.Id]);
+        Id manualIntakeId = selected.Id;
+        SObject approved = Database.query('SELECT Salesforce_Contact__c FROM WCFB_Intake_Contact_Object_Import__c WHERE Id = :manualIntakeId');
+        System.assertEquals(manual.Id, approved.get('Salesforce_Contact__c'));
     }
 
     @IsTest static void householdWithoutExactMatchCannotBeUsedAsMergeTarget() {

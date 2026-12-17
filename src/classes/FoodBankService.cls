@@ -40,6 +40,13 @@ public with sharing class FoodBankService {
     }
 
     @RemoteAction
+    public static String mergeIntakeWithMatches(Id primaryId, Id accountId, String matchesJson) {
+        Map<Id, Id> matches = (Map<Id, Id>)JSON.deserialize(matchesJson, Map<Id, Id>.class);
+        if (matches == null) throw new FoodBankException('Reload the intake before merging.');
+        return FoodBankIntakeApprovals.mergeIntoHousehold(primaryId, accountId, matches);
+    }
+
+    @RemoteAction
     public static list<ClientCheckin> getCheckedInList() {
         list<ClientCheckin> chkList = new list<ClientCheckin>();
 

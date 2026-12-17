@@ -9,8 +9,8 @@ angular.module('homeController', [
 ]);
 
 angular.module('homeController')
-  .controller('homeController', ['$scope', '$location', '$timeout', '$interval', 'fbCheckInList', 'fbHouseholdSearch', 'foundSettings', '$alert', 'jsRemoting', '$window', 'intakeApprovalsEnabled',
-  function($scope, $location, $timeout, $interval, fbCheckInList, fbHouseholdSearch, foundSettings, $alert, jsRemoting, $window, intakeApprovalsEnabled) {
+  .controller('homeController', ['$scope', '$location', '$timeout', '$interval', 'fbCheckInList', 'fbHouseholdSearch', 'foundSettings', '$alert', 'jsRemoting', '$window', 'intakeApprovalsEnabled', 'dateFilter',
+  function($scope, $location, $timeout, $interval, fbCheckInList, fbHouseholdSearch, foundSettings, $alert, jsRemoting, $window, intakeApprovalsEnabled, dateFilter) {
 
     $scope.settings = foundSettings;
     $scope.intakeApprovalsEnabled = intakeApprovalsEnabled;
@@ -38,6 +38,15 @@ angular.module('homeController')
       var review = $scope.intakeDuplicates[intake.id] = {loading: true, membersExpanded: {}};
       return jsRemoting.invoke('findIntakeDuplicates', [intake.id], undefined, {timeout: 60000}).then(function(accounts) {
         review.accounts = accounts || [];
+        var options = intake.members.map(function(member) {
+          var name = [member.First_Name__c, member.Last_Name__c].filter(Boolean).join(' ');
+          var birthdate = dateFilter(member.Birthdate__c, 'M/d/yyyy', 'UTC') || 'No DOB';
+          return {id: member.Id, label: name + ' — ' + birthdate};
+        });
+        review.accounts.forEach(function(account) {
+          account.intakeOptions = options;
+          account.matches = angular.copy(account.suggestedMatches || {});
+        });
         review.loading = false;
       }, function(error) {
         review.error = error.message || 'Unable to look up potential duplicates.';
@@ -50,11 +59,24 @@ angular.module('homeController')
         $scope.loadIntakeDuplicates(intake);
       }
     };
+    $scope.availableIntakeMatches = function(account, contactId) {
+      var selectedElsewhere = {};
+      angular.forEach(account.matches, function(intakeId, selectedContactId) {
+        if (selectedContactId !== contactId && intakeId) selectedElsewhere[intakeId] = true;
+      });
+      return account.intakeOptions.filter(function(option) { return !selectedElsewhere[option.id]; });
+    };
     $scope.mergeIntake = function(intake, account) {
       if ($scope.intakeBusy || !intakeApprovalsEnabled) return;
-      if (!$window.confirm('Approve this intake and merge it into ' + account.name + '? Contacts with matching first name, last name, and birthdate will be updated. Other members will be added.')) return;
+      var matches = {};
+      angular.forEach(account.matches, function(intakeId, contactId) {
+        if (intakeId) matches[contactId] = intakeId;
+      });
+      var matchedCount = Object.keys(matches).length;
+      var newCount = account.intakeOptions.length - matchedCount;
+      if (!$window.confirm('Approve this intake and merge it into ' + account.name + '? Existing Contacts matched: ' + matchedCount + '. New Contacts to create: ' + newCount + '.')) return;
       $scope.intakeBusy = true;
-      jsRemoting.invoke('mergeIntakeHousehold', [intake.id, account.id], undefined, {timeout: 60000}).then(function() {
+      jsRemoting.invoke('mergeIntakeWithMatches', [intake.id, account.id, JSON.stringify(matches)], undefined, {timeout: 60000}).then(function() {
         $scope.intakes = $scope.intakes.filter(function(item) { return item.id !== intake.id; });
         delete $scope.intakeSelected[intake.id];
         delete $scope.intakeExpanded[intake.id];

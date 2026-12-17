@@ -140,8 +140,15 @@
           </button>
          </div>
          <div id="duplicate-members-{{intake.id}}-{{account.id}}" class="panel-body" ng-if="duplicates.membersExpanded[account.id]">
-          <table class="table table-condensed"><thead><tr><th scope="col">Member</th><th scope="col">Birthdate</th></tr></thead><tbody>
-           <tr ng-repeat="member in account.members track by member.Id"><td>{{member.FirstName}} {{member.LastName}}</td><td>{{(member.Birthdate | date:'M/d/yyyy':'UTC') || '—'}}</td></tr>
+          <p>Assign intake members to existing Contacts. Any unassigned intake member will be added as a new Contact.</p>
+          <table class="table table-condensed"><thead><tr><th scope="col">Member</th><th scope="col">Birthdate</th><th scope="col">Intake match</th></tr></thead><tbody>
+           <tr ng-repeat="member in account.members track by member.Id">
+            <td>{{member.FirstName}} {{member.LastName}}</td>
+            <td>{{(member.Birthdate | date:'M/d/yyyy':'UTC') || '—'}}</td>
+            <td><select class="form-control input-sm" ng-model="account.matches[member.Id]" ng-disabled="intakeBusy"
+                 ng-options="option.id as option.label for option in availableIntakeMatches(account, member.Id)"
+                 ng-attr-aria-label="Intake match for {{member.FirstName}} {{member.LastName}}"><option value="">—</option></select></td>
+           </tr>
           </tbody></table>
          </div>
         </div>
