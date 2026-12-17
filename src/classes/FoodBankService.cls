@@ -30,6 +30,16 @@ public with sharing class FoodBankService {
     }
 
     @RemoteAction
+    public static List<FoodBankIntakeApprovals.DuplicateHousehold> findIntakeDuplicates(Id primaryId) {
+        return FoodBankIntakeApprovals.findDuplicates(primaryId);
+    }
+
+    @RemoteAction
+    public static String mergeIntakeHousehold(Id primaryId, Id accountId) {
+        return FoodBankIntakeApprovals.mergeIntoHousehold(primaryId, accountId);
+    }
+
+    @RemoteAction
     public static list<ClientCheckin> getCheckedInList() {
         list<ClientCheckin> chkList = new list<ClientCheckin>();
 

@@ -111,7 +111,7 @@
    <div class="panel panel-default" ng-repeat="intake in intakes track by intake.id">
     <div class="panel-heading" style="display:flex;align-items:center;gap:12px">
      <input type="checkbox" ng-model="intakeSelected[intake.id]" ng-disabled="intakeBusy" aria-label="Select household" />
-     <a href="" ng-click="intakeExpanded[intake.id]=!intakeExpanded[intake.id]" style="flex:1"><strong>{{intake.name}}</strong> &mdash; {{intake.members.length}} people / {{intake.householdSize}} reported &mdash; {{intake.submitted | date:'shortDate'}} <span class="pull-right glyphicon" ng-class="intakeExpanded[intake.id]?'glyphicon-chevron-up':'glyphicon-chevron-down'"></span></a>
+     <a href="" ng-click="toggleIntake(intake)" ng-attr-aria-expanded="{{!!intakeExpanded[intake.id]}}" style="flex:1"><strong>{{intake.name}}</strong> &mdash; {{intake.members.length}} people / {{intake.householdSize}} reported &mdash; {{intake.submitted | date:'shortDate'}} <span class="pull-right glyphicon" ng-class="intakeExpanded[intake.id]?'glyphicon-chevron-up':'glyphicon-chevron-down'"></span></a>
     </div>
     <div class="panel-body" ng-if="intakeExpanded[intake.id]">
      <table class="table table-condensed"><thead><tr><th>Member</th><th>Birthdate</th><th>Contact</th></tr></thead><tbody>
@@ -121,6 +121,33 @@
      <a class="btn btn-info btn-sm" ng-href="/lightning/r/WCFB_Intake_Contact_Object_Import__c/{{intake.id}}/view" target="_blank" rel="noopener noreferrer" aria-label="Review primary intake record for {{intake.name}}">Review</a>
      <button class="btn btn-success btn-sm" ng-disabled="intakeBusy" ng-click="decideIntakes([intake],'Approved')">Approve</button>
      <button class="btn btn-danger btn-sm" ng-disabled="intakeBusy" ng-click="decideIntakes([intake],'Rejected')">Reject</button>
+     <div ng-if="intakeDuplicates[intake.id]" style="margin-top:12px">
+      <div ng-repeat="duplicates in [intakeDuplicates[intake.id]]">
+       <span ng-if="duplicates.loading" role="status">Checking for potential duplicates…</span>
+       <span ng-if="duplicates.error" role="alert">{{duplicates.error}}</span>
+       <button ng-if="duplicates.error" type="button" class="btn btn-default btn-sm" ng-disabled="intakeBusy" ng-click="loadIntakeDuplicates(intake)">Retry duplicate search</button>
+       <button ng-if="duplicates.accounts" type="button" class="btn btn-default btn-sm" ng-disabled="intakeBusy" ng-click="duplicates.open = !duplicates.open" ng-attr-aria-expanded="{{!!duplicates.open}}" aria-controls="duplicates-{{intake.id}}">Potential Duplicates ({{duplicates.accounts.length}})</button>
+       <div id="duplicates-{{intake.id}}" ng-if="duplicates.open" style="margin-top:10px">
+        <p ng-if="!duplicates.accounts.length">No Household Accounts have a member with the same first name, last name, and birthdate.</p>
+        <div class="panel panel-default" ng-repeat="account in duplicates.accounts track by account.id">
+         <div class="panel-heading">
+          <button type="button" class="btn btn-warning btn-sm pull-right" ng-disabled="intakeBusy" ng-click="mergeIntake(intake, account)" ng-attr-aria-label="Merge intake into {{account.name}}">Merge</button>
+          <a ng-href="/lightning/r/Account/{{account.id}}/view" target="_blank" rel="noopener noreferrer"><strong>{{account.name}}</strong></a>
+          <div ng-if="account.billingStreet || account.billingCity || account.billingPostalCode">{{account.billingStreet}} {{account.billingCity}} {{account.billingPostalCode}}</div>
+          <button type="button" class="btn btn-link btn-sm" style="padding-left:0;white-space:normal;text-align:left" ng-click="duplicates.membersExpanded[account.id] = !duplicates.membersExpanded[account.id]" ng-attr-aria-expanded="{{!!duplicates.membersExpanded[account.id]}}" aria-controls="duplicate-members-{{intake.id}}-{{account.id}}">
+           {{account.members.length}} members &middot; {{account.exactMatches}} exact matches
+           <span class="glyphicon" ng-class="duplicates.membersExpanded[account.id] ? 'glyphicon-chevron-up' : 'glyphicon-chevron-down'" aria-hidden="true"></span>
+          </button>
+         </div>
+         <div id="duplicate-members-{{intake.id}}-{{account.id}}" class="panel-body" ng-if="duplicates.membersExpanded[account.id]">
+          <table class="table table-condensed"><thead><tr><th scope="col">Member</th><th scope="col">Birthdate</th></tr></thead><tbody>
+           <tr ng-repeat="member in account.members track by member.Id"><td>{{member.FirstName}} {{member.LastName}}</td><td>{{(member.Birthdate | date:'M/d/yyyy':'UTC') || '—'}}</td></tr>
+          </tbody></table>
+         </div>
+        </div>
+       </div>
+      </div>
+     </div>
     </div>
    </div>
    <p ng-if="!intakes.length">No pending intake approvals.</p>

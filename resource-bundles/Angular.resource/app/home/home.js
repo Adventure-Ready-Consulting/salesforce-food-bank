@@ -19,14 +19,57 @@ angular.module('homeController')
     $scope.intakeBusy = false;
     $scope.intakeSelected = {};
     $scope.intakeExpanded = {};
+    $scope.intakeDuplicates = {};
     $scope.loadIntakes = function() {
       if (!intakeApprovalsEnabled) return;
       return jsRemoting.invoke('getPendingIntakes', [], undefined, {timeout: 60000}).then(function(items) {
         $scope.intakes = items || [];
       }, function(reason) { $alert({title:'Unable to load intake approvals',content:reason.message,type:'danger'}); });
     };
-    $scope.openIntakes = function() { if (!intakeApprovalsEnabled) return; $scope.intakeOpen = true; $scope.loadIntakes(); };
+    $scope.openIntakes = function() {
+      if (!intakeApprovalsEnabled) return;
+      $scope.intakeExpanded = {};
+      $scope.intakeDuplicates = {};
+      $scope.intakeOpen = true;
+      $scope.loadIntakes();
+    };
     $scope.closeIntakes = function() { if (!$scope.intakeBusy) $scope.intakeOpen = false; };
+    $scope.loadIntakeDuplicates = function(intake) {
+      var review = $scope.intakeDuplicates[intake.id] = {loading: true, membersExpanded: {}};
+      return jsRemoting.invoke('findIntakeDuplicates', [intake.id], undefined, {timeout: 60000}).then(function(accounts) {
+        review.accounts = accounts || [];
+        review.loading = false;
+      }, function(error) {
+        review.error = error.message || 'Unable to look up potential duplicates.';
+        review.loading = false;
+      });
+    };
+    $scope.toggleIntake = function(intake) {
+      $scope.intakeExpanded[intake.id] = !$scope.intakeExpanded[intake.id];
+      if ($scope.intakeExpanded[intake.id] && !$scope.intakeDuplicates[intake.id]) {
+        $scope.loadIntakeDuplicates(intake);
+      }
+    };
+    $scope.mergeIntake = function(intake, account) {
+      if ($scope.intakeBusy || !intakeApprovalsEnabled) return;
+      if (!$window.confirm('Approve this intake and merge it into ' + account.name + '? Contacts with matching first name, last name, and birthdate will be updated. Other members will be added.')) return;
+      $scope.intakeBusy = true;
+      jsRemoting.invoke('mergeIntakeHousehold', [intake.id, account.id], undefined, {timeout: 60000}).then(function() {
+        $scope.intakes = $scope.intakes.filter(function(item) { return item.id !== intake.id; });
+        delete $scope.intakeSelected[intake.id];
+        delete $scope.intakeExpanded[intake.id];
+        $scope.intakeDuplicates = {};
+        $scope.intakes.forEach(function(item) {
+          if ($scope.intakeExpanded[item.id]) $scope.loadIntakeDuplicates(item);
+        });
+        $scope.loadIntakes();
+        $alert({title: 'Intake merged into ' + account.name, type: 'success'});
+      }, function(error) {
+        $alert({title: 'Unable to merge intake', content: error.message, type: 'danger'});
+      }).finally(function() {
+        $scope.intakeBusy = false;
+      });
+    };
     $scope.selectedIntakeCount = function() {
       return $scope.intakes.filter(function(item) { return !!$scope.intakeSelected[item.id]; }).length;
     };

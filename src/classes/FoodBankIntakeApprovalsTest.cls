@@ -131,4 +131,111 @@ private class FoodBankIntakeApprovalsTest {
         }
         Test.stopTest();
     }
+
+    private static Account existingHousehold() {
+        Id householdType = Schema.SObjectType.Account.getRecordTypeInfosByDeveloperName().get('HH_Account').getRecordTypeId();
+        Account household = new Account(Name = 'Existing Household', RecordTypeId = householdType);
+        insert household;
+        return household;
+    }
+
+    @IsTest static void suggestionsRequireCompleteIdentityFromAnyMember() {
+        Date birthday = Date.newInstance(2012, 6, 15);
+        SObject primary = intake('Parent', 'Sample', true, null, 'Pending');
+        insert primary;
+        Id primaryId = (Id)primary.get('Id');
+        SObject child = intake('Child', 'Different', false, primaryId, 'Pending');
+        child.put('Birthdate__c', birthday);
+        insert child;
+        SObject sibling = intake('Sibling', 'Sample', false, primaryId, 'Pending');
+        sibling.put('Birthdate__c', birthday.addDays(1));
+        insert sibling;
+
+        Account candidate = existingHousehold();
+        Account unrelated = existingHousehold();
+        insert new List<Contact>{
+            new Contact(AccountId = candidate.Id, FirstName = 'Child', LastName = 'Different', Birthdate = birthday),
+            new Contact(AccountId = candidate.Id, FirstName = 'Other', LastName = 'Different'),
+            new Contact(AccountId = unrelated.Id, FirstName = 'Child', LastName = 'Sample', Birthdate = birthday),
+            new Contact(AccountId = unrelated.Id, FirstName = 'Child', LastName = 'Different', Birthdate = birthday.addDays(1)),
+            new Contact(AccountId = unrelated.Id, FirstName = 'Child', LastName = 'Different'),
+            new Contact(AccountId = unrelated.Id, FirstName = 'Parent', LastName = 'Sample', Birthdate = birthday)
+        };
+
+        Test.startTest();
+        List<FoodBankIntakeApprovals.DuplicateHousehold> matches = FoodBankService.findIntakeDuplicates(primaryId);
+        Test.stopTest();
+        System.assertEquals(1, matches.size());
+        System.assertEquals(candidate.Id, matches[0].id);
+        System.assertEquals(2, matches[0].members.size());
+        System.assertEquals(1, matches[0].exactMatches);
+    }
+
+    @IsTest static void mergeUpdatesOnlyCompleteMatchesAndLinksEveryIntake() {
+        Date birthday = Date.newInstance(1983, 1, 20);
+        Account household = existingHousehold();
+        Contact exact = new Contact(AccountId = household.Id, FirstName = 'Alex', LastName = 'Merged',
+            Birthdate = birthday, Email = 'old@example.com', Phone = '206-555-0101');
+        Contact noIntakeDob = new Contact(AccountId = household.Id, FirstName = 'Casey', LastName = 'Merged', Birthdate = birthday);
+        Contact noContactDob = new Contact(AccountId = household.Id, FirstName = 'Drew', LastName = 'Merged');
+        Contact differentDob = new Contact(AccountId = household.Id, FirstName = 'Lee', LastName = 'Merged', Birthdate = birthday.addDays(1));
+        insert new List<Contact>{exact, noIntakeDob, noContactDob, differentDob};
+
+        SObject primary = intake('ALEX', 'Merged', true, null, 'Pending');
+        primary.put('Birthdate__c', birthday);
+        primary.put('Email__c', 'updated@example.com');
+        primary.put('Address__c', '42 Test Street');
+        primary.put('Household_Size__c', 4);
+        insert primary;
+        Id primaryId = (Id)primary.get('Id');
+        SObject casey = intake('Casey', 'Merged', false, primaryId, 'Pending');
+        SObject drew = intake('Drew', 'Merged', false, primaryId, 'Pending');
+        drew.put('Birthdate__c', birthday);
+        SObject lee = intake('Lee', 'Merged', false, primaryId, 'Pending');
+        lee.put('Birthdate__c', birthday);
+        insert new List<SObject>{casey, drew, lee};
+
+        Test.startTest();
+        List<FoodBankIntakeApprovals.DuplicateHousehold> matches = FoodBankIntakeApprovals.findDuplicates(primaryId);
+        System.assertEquals(1, matches[0].exactMatches);
+        System.assertEquals('Approved', FoodBankService.mergeIntakeHousehold(primaryId, household.Id));
+        Test.stopTest();
+
+        Map<Id, Contact> contacts = new Map<Id, Contact>([
+            SELECT Id, FirstName, LastName, Birthdate, Email, Phone, MailingStreet FROM Contact WHERE AccountId = :household.Id
+        ]);
+        System.assertEquals(7, contacts.size());
+        System.assert(contacts.get(exact.Id).FirstName.equals('Alex'), 'The stored name casing is preserved.');
+        System.assertEquals(birthday, contacts.get(exact.Id).Birthdate);
+        System.assertEquals('updated@example.com', contacts.get(exact.Id).Email);
+        System.assertEquals('206-555-0101', contacts.get(exact.Id).Phone, 'Blank intake fields preserve existing data.');
+        System.assertEquals('42 Test Street', contacts.get(exact.Id).MailingStreet);
+        Set<Id> existingNonmatches = new Set<Id>{noIntakeDob.Id, noContactDob.Id, differentDob.Id};
+        for (SObject row : Database.query('SELECT Id, Salesforce_Contact__c, Intake_Status__c, Approved_By__c' +
+            ' FROM WCFB_Intake_Contact_Object_Import__c WHERE Id = :primaryId OR Primary_Contact__c = :primaryId')) {
+            Id linkedId = (Id)row.get('Salesforce_Contact__c');
+            System.assertEquals('Approved', row.get('Intake_Status__c'));
+            System.assertEquals(UserInfo.getUserId(), row.get('Approved_By__c'));
+            System.assert(contacts.containsKey(linkedId));
+            if (row.Id == primaryId) System.assertEquals(exact.Id, linkedId);
+            else System.assert(!existingNonmatches.contains(linkedId));
+        }
+    }
+
+    @IsTest static void householdWithoutExactMatchCannotBeUsedAsMergeTarget() {
+        Id primaryId = makeHousehold();
+        Account household = existingHousehold();
+        insert new Contact(AccountId = household.Id, FirstName = 'Sample', LastName = 'Family', Birthdate = Date.newInstance(1983, 1, 20));
+        Test.startTest();
+        System.assertEquals(0, FoodBankIntakeApprovals.findDuplicates(primaryId).size(), 'The intake has no DOBs.');
+        try {
+            FoodBankIntakeApprovals.mergeIntoHousehold(primaryId, household.Id);
+            System.assert(false, 'Expected the merge to reject a household without a full identity match.');
+        } catch (FoodBankIntakeApprovals.ApprovalException e) {
+            System.assert(e.getMessage().contains('matching first name, last name, and birthdate'));
+        }
+        Test.stopTest();
+        System.assertEquals(1, [SELECT COUNT() FROM Contact WHERE AccountId = :household.Id]);
+        System.assertEquals(1, FoodBankIntakeApprovals.pending().size());
+    }
 }
