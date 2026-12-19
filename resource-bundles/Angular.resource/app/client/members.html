@@ -51,6 +51,7 @@
                     <td ng-if="!status.editingMembers && person.memberData.inactive == 'Active'">{{person.memberData.inactive}}</td>
                     <td ng-if="!status.editingMembers">{{person.memberData.name}}</td>
                     <td ng-if="!status.editingMembers">{{person.memberData.gender}}</td>
+                    <td ng-if="!status.editingMembers" ng-show="settings.general.showIdNumber">{{person.memberData.hasIdNumber ? '****' : ''}}</td>
                     <td ng-if="!status.editingMembers">{{person.memberData.ageGroup}}</td>
                     <td ng-if="!status.editingMembers">{{person.memberData.age}}</td>
                     <td ng-if="!status.editingMembers">
@@ -76,7 +77,6 @@
                             <option value="">-</option>
                         </select>
                     </td>
-                    <td ng-if="!status.editingMembers" ng-show="settings.general.showIdNumber">{{person.memberData.hasIdNumber ? '****' : ''}}</td>
                     <td ng-if="status.editingMembers" ng-show="settings.general.showIdNumber">
                         <input ng-model="person.memberDataEditable.newIdNumber" type="password" autocomplete="new-password"
                             class="form-control input-sm" name="Id_Number" maxlength="100" ng-pattern="/^[^*]*$/"
