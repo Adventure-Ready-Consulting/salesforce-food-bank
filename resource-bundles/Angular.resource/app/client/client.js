@@ -552,7 +552,8 @@ angular.module('clientController')
 
     $scope.editMembers = function() {
       _.forEach($scope.data.memberList, function(v) {
-        v.memberDataEditable = v.memberData;
+        v.memberDataEditable = _.clone(v.memberData);
+        v.memberDataEditable.newIdNumber = '';
       });
       $scope.status.editingMembers = true;
     };
@@ -589,6 +590,9 @@ angular.module('clientController')
     };
 
     $scope.cancelMembers = function() {
+      _.forEach($scope.data.memberList, function(v) {
+        if (v.memberDataEditable) v.memberDataEditable.newIdNumber = '';
+      });
       $scope.status.editingMembers = false;
     };
   }]);

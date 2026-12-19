@@ -1,0 +1,19 @@
+<template>
+    <lightning-card title="ID Number">
+        <div class="slds-p-horizontal_small">
+            <p>{mask}</p>
+            <template lwc:if={permitted}>
+                <template lwc:if={editing}>
+                    <label>New ID number
+                        <input class="slds-input" type="password" autocomplete="new-password" maxlength="100" disabled={busy}/>
+                    </label>
+                    <p>Leave blank to keep the current ID.</p>
+                    <lightning-button label="Save" onclick={save} disabled={busy}></lightning-button>
+                    <lightning-button label="Cancel" onclick={cancel} disabled={busy}></lightning-button>
+                </template>
+                <lightning-button lwc:else label="Enter or replace ID" onclick={start} disabled={busy}></lightning-button>
+            </template>
+            <p role="status">{message}</p>
+        </div>
+    </lightning-card>
+</template>

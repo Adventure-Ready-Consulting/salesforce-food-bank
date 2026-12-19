@@ -141,6 +141,7 @@ angular.module('appServices')
         settings.general.proofOfAddressUpdateInterval = result.general.Proof_of_Address_Update_Interval__c;
         settings.general.requireUniqueAddress = result.general.Require_Unique_Address__c;
         settings.general.showIdNumber = result.general.Show_Id__c;
+        settings.general.canReplaceId = result.canReplaceId === true;
         settings.general.showStatistics = result.general.Show_Statistics__c;
         settings.general.proofOfInfantRequired = result.general.Proof_of_Infant_Required__c;
         settings.general.trackCheckoutWeight = result.general.Track_Checkout_Weight__c;
@@ -221,13 +222,17 @@ angular.module('appServices')
           FirstName: mobj.firstName,
           LastName: mobj.lastName,
           Age_Group__c: mobj.ageGroup,
-          Id_Number__c: mobj.Id_Number,
           Gender__c: mobj.gender,
           Age__c: mobj.age,
           Inactive__c: (mobj.inactive == 'Inactive') ? true : false,
           birthdate: (mobj.birthdate) ? mobj.birthdate.getTime() : Date.MIN_BIRTHDATE,
           Proof_of_Infant__c: mobj.proofOfInfant
         };
+        // Never round-trip a placeholder or send a blank replacement.
+        var replacement = (mobj.newIdNumber || '').trim();
+        if (replacement && replacement.indexOf('*') === -1) {
+          sobj.Id_Number__c = replacement;
+        }
         if (mobj.id) sobj.Id = mobj.id;
         return sobj;
       },
@@ -288,7 +293,7 @@ angular.module('appServices')
             firstName: v.FirstName,
             lastName: v.LastName,
             ageGroup: v.Age_Group__c,
-            Id_Number: v.Id_Number__c,
+            hasIdNumber: !!v.Id_Number__c,
             gender: v.Gender__c,
             age: v.Age__c,
             inactive: (v.Inactive__c == true) ? 'Inactive' : 'Active',

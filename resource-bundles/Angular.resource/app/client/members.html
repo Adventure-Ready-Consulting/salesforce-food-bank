@@ -33,7 +33,7 @@
                     <th style="width:15%" ng-if="status.editingMembers">First</th>
                     <th style="width:15%" ng-if="status.editingMembers">Last</th>
                     <th style="width:14%">Gender</th>
-                    <th style="width:15%" ng-if="status.editingMembers" ng-show="settings.general.showIdNumber">Id</th>
+                    <th style="width:15%" ng-show="settings.general.showIdNumber">ID</th>
                     <th style="width:12%">Group</th>
                     <th style="width:11%" ng-if="status.editingMembers && status.hasInfant()">Proof of Infant</th>
                     <th style="width:11%">Age</th>
@@ -76,9 +76,14 @@
                             <option value="">-</option>
                         </select>
                     </td>
+                    <td ng-if="!status.editingMembers" ng-show="settings.general.showIdNumber">{{person.memberData.hasIdNumber ? '****' : ''}}</td>
                     <td ng-if="status.editingMembers" ng-show="settings.general.showIdNumber">
-                        <input ng-model="person.memberDataEditable.Id_Number" type="text" class="form-control input-sm"
-                            name="Id_Number" ng-maxlength="50" ng-required>
+                        <input ng-model="person.memberDataEditable.newIdNumber" type="password" autocomplete="new-password"
+                            class="form-control input-sm" name="Id_Number" maxlength="100" ng-pattern="/^[^*]*$/"
+                            ng-disabled="!settings.general.canReplaceId"
+                            placeholder="{{person.memberDataEditable.hasIdNumber ? '****' : ''}}"
+                            aria-label="New ID number. Leave blank to keep existing ID."
+                            title="Enter a new ID without asterisks, or leave blank to keep the existing ID.">
                     </td>
                     <td ng-if="status.editingMembers">
                         <select ng-model="person.memberDataEditable.ageGroup" class="form-control input-sm"

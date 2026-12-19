@@ -172,6 +172,10 @@ public with sharing class FoodBankService {
             }
         }
         */
+        // Sanitize the actual remoting response, including responses after saves.
+        for (Contact member : hh.Contacts) {
+            member.Id_Number__c = String.isBlank(member.Id_Number__c) ? null : '****';
+        }
         return hh;
     }
 
@@ -270,13 +274,29 @@ public with sharing class FoodBankService {
             list<Contact> clientsToUpdate = new list<Contact>();
             set<Id> clientIds = new set<Id>();
 
-            for (Contact client : clients) {
+            Account addressSource = getHouseholdDetail(hhId);
+            Set<Id> replacements = new Set<Id>();
+            Boolean creatingWithId = false;
+            for (Contact incoming : clients) {
+                if (incoming.LastName == null) continue;
+                // Sparse DML: omitted, null and masked fields must not clear existing IDs.
+                Contact client = new Contact(Id = incoming.Id);
+                for (String fieldName : new List<String>{'FirstName','LastName','Age_Group__c',
+                        'Gender__c','Age__c','Inactive__c','Birthdate','Proof_of_Infant__c'}) {
+                    if (incoming.isSet(fieldName)) client.put(fieldName, incoming.get(fieldName));
+                }
+                String candidate = incoming.Id_Number__c;
+                if (!String.isBlank(candidate) && candidate.trim() != '****') {
+                    client.Id_Number__c = ContactIdMaskController.validateReplacement(candidate);
+                    if (client.Id == null) creatingWithId = true;
+                    else replacements.add(client.Id);
+                }
                 if (client.LastName != null) {
 
                     client.AccountId = hhId;
 
                     // ToDo - Integrate with NPSP Address Management 
-                    Account hh = getHouseholdDetail( hhId );
+                    Account hh = addressSource;
                     client.MailingStreet = hh.BillingStreet;
                     client.MailingCity = hh.BillingCity;
                     client.MailingState = hh.BillingState;
@@ -291,6 +311,9 @@ public with sharing class FoodBankService {
                 }
             }
             
+            if (creatingWithId || !replacements.isEmpty()) {
+                ContactIdMaskController.checkMembers(hhId, replacements, creatingWithId);
+            }
             list<Contact> clientsToDelete = [select id from Contact where AccountId = : hhId
                 and Id not in :clientIds];
 
@@ -473,7 +496,7 @@ public with sharing class FoodBankService {
             chh.addr = rec.MailingStreet;
 
             chh.value = 
-                ((rec.Id_Number__c != null) ? (' (' + rec.Id_Number__c + ')') : '')
+                ((rec.Id_Number__c != null) ? ' (****)' : '')
                 + ((rec.MailingStreet != null) ? (' (' + rec.MailingStreet + ')') : '');
 
             hhRet.add( chh );
@@ -484,6 +507,7 @@ public with sharing class FoodBankService {
 
     // custom class allows us to return all settings in a single remote call
     public class AppSettings {
+        public Boolean canReplaceId { get; set; }
         public Food_Bank_Settings__c general { get; set; }
         public List<Food_Bank_Commodity__c> commodities { get; set; }
         public List<Food_Bank_Box_Settings__c> boxes { get; set; }
@@ -492,6 +516,7 @@ public with sharing class FoodBankService {
     @RemoteAction
     public static AppSettings getAppSettings() {
         AppSettings s = new AppSettings();
+        s.canReplaceId = ContactIdMaskController.canReplace();
         s.general = FoodBankSettings.general;
         s.commodities = FoodBankSettings.commodities;
         s.boxes = FoodBankSettings.boxes;

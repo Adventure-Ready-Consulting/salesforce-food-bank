@@ -76,9 +76,12 @@
                                         </select>
                                     </td>
                                     <td ng-show="settings.general.showIdNumber">
-                                        <input ng-model="person.memberData.Id_Number" type="text"
-                                            class="form-control input-sm" 
-                                            name="Id_Number" ng-maxlength="50" >
+                                        <input ng-model="person.memberData.newIdNumber" type="password" autocomplete="new-password"
+                            class="form-control input-sm" name="Id_Number" maxlength="100" ng-pattern="/^[^*]*$/"
+                            ng-disabled="!settings.general.canReplaceId"
+                            placeholder="{{person.memberData.hasIdNumber ? '****' : ''}}"
+                            aria-label="New ID number. Leave blank to keep existing ID."
+                            title="Enter a new ID without asterisks, or leave blank to keep the existing ID.">
                                     </td>
                                     <td>
                                         <select ng-model="person.memberData.ageGroup" class="form-control input-sm"
