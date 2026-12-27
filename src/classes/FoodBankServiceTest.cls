@@ -129,7 +129,7 @@ public with sharing class FoodBankServiceTest {
             Points_Remaining__c = 15,
             Box_Size__c = 'small',
             Check_In_Time__c = Datetime.now(),
-            Commodity_Usage_JSON__c = '{"Diaper":1,"Holiday Bag":1}'
+            Commodity_Usage_JSON__c = '{"Diaper":1,"Diaper:Newborn":1,"Holiday Bag":1}'
         );
 		insert checkin2;
 
@@ -166,8 +166,21 @@ public with sharing class FoodBankServiceTest {
         );
         System.assertEquals(1, Decimal.valueOf(String.valueOf(savedUsage.get('Diaper'))).intValue());
         System.assertEquals(1, Decimal.valueOf(String.valueOf(savedUsage.get('Holiday Bag'))).intValue());
-        System.assertEquals(2, savedUsage.size(),
+        System.assertEquals('1', String.valueOf(savedUsage.get('Diaper:Newborn')));
+        System.assertEquals(3, savedUsage.size(),
             'Bulk checkout should copy every selected commodity and no unselected commodities');
 	}	
     
+
+    @isTest static void testSizeTotals() {
+        Map<String,Integer> usage = new Map<String,Integer>{'Diaper'=>4,'Diaper:1'=>2,'Diaper:3'=>2};
+        FoodBankService.validateSizes(usage);
+        usage.put('Diaper:3',1);
+        try {
+            FoodBankService.validateSizes(usage);
+            System.assert(false, 'Expected mismatch');
+        } catch (FoodBankService.FoodBankException ex) {
+            System.assert(ex.getMessage().contains('Used Today'));
+        }
+    }
 }

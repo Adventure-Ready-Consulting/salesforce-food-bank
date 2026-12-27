@@ -157,6 +157,8 @@ angular.module('appServices')
         _.forEach(result.commodities, function(c){
           settings.commodities.push({
             'name': c.Name,
+            'sizes': (c.Size_Options__c || '').split(',').map(function(s){ return s.trim(); })
+              .filter(function(s,i,all){ return s && all.indexOf(s) === i; }),
             'allowOverage': c.Allow_Overage__c,
             'monthlyLimit': c.Monthly_Limit__c,
             'quarterlyReset': c.Quarterly_Reset_Cycle__c === true,
@@ -351,7 +353,12 @@ angular.module('appServices')
           function(settings){
             client.commodityAvailability = [];
             _.forEach( settings.commodities, function(v) {
-              var comm = v;
+              var comm = angular.copy(v);
+              comm.allocations = [];
+              angular.forEach(comm.sizes, function(size) {
+                var qty = client.commodityPending[comm.name + ':' + size];
+                if (qty) comm.allocations.push({size:size, qty:qty});
+              });
               comm.ptsUsed = 0;
               if( client.commodityPending && (v.name in client.commodityPending) ) {
                 comm.ptsUsed = client.commodityPending[v.name];
@@ -486,3 +493,68 @@ angular.module('appServices')
       return jsRemoting.invoke('confirmHouseholdReview', [hhid, reviewer, JSON.stringify(review)], fbHouseholdDetail.translate);
     };
   }]);
+
+angular.module('appServices').factory('sizeUsage', function() {
+  function valid(items) {
+    return (items || []).every(function(item) {
+      if (!item.sizes || !item.sizes.length || item.ptsUsed === 0) return true;
+      var total = 0, seen = [];
+      return item.ptsUsed > 0 && item.ptsUsed <= item.remaining && item.allocations.every(function(row) {
+        if (item.sizes.indexOf(row.size) < 0 || seen.indexOf(row.size) >= 0 ||
+            !(row.qty > 0) || row.qty % 1) return false;
+        seen.push(row.size);
+        total += row.qty;
+        return true;
+      }) && total === item.ptsUsed;
+    });
+  }
+  function collect(items) {
+    var usage = {};
+    angular.forEach(items, function(item) {
+      if (!(item.ptsUsed > 0)) return;
+      usage[item.name] = item.ptsUsed;
+      angular.forEach(item.allocations, function(row) {
+        usage[item.name + ':' + row.size] = row.qty;
+      });
+    });
+    return usage;
+  }
+  var draft;
+  return {
+    valid:valid, collect:collect,
+    remember:function(id, items) { draft = {id:id, items:angular.copy(items)}; },
+    restore:function(id, items) {
+      var saved = draft;
+      draft = null;
+      if (!saved || saved.id !== id) return;
+      angular.forEach(items, function(item) {
+        angular.forEach(saved.items, function(old) {
+          if (old.name === item.name) {
+            item.ptsUsed = old.ptsUsed;
+            item.allocations = old.allocations;
+          }
+        });
+      });
+    }
+  };
+}).directive('sizeBreakdown', function(sizeUsage) {
+  return {
+    scope: {item:'=sizeBreakdown'},
+    link: function(scope) {
+      scope.valid = sizeUsage.valid;
+      scope.$watch('item.ptsUsed', function(value) {
+        if (value === 0) scope.item.allocations = [];
+        if (value > 0 && !scope.item.allocations.length) scope.item.allocations.push({});
+      });
+    },
+    template: '<div ng-if="item.ptsUsed > 0">' +
+      '<table class="table table-condensed"><thead><tr><th>Size</th><th>Quantity</th><th></th></tr></thead>' +
+      '<tbody><tr ng-repeat="row in item.allocations">' +
+      '<td><select aria-label="Size" class="form-control input-sm" ng-model="row.size" ng-options="s for s in item.sizes" required><option value="">Select size</option></select></td>' +
+      '<td><input aria-label="Quantity" class="form-control input-sm" type="number" min="1" step="1" ng-model="row.qty" required></td>' +
+      '<td><button type="button" class="btn btn-default btn-sm" ng-click="item.allocations.splice($index,1)" aria-label="Remove size">×</button></td>' +
+      '</tr></tbody></table>' +
+      '<button type="button" class="btn btn-default btn-sm" ng-click="item.allocations.push({})" ng-disabled="item.allocations.length >= item.sizes.length">Add size</button>' +
+      '<p class="text-danger" ng-if="!valid([item])">Choose distinct sizes with whole quantities totaling {{item.ptsUsed}}.</p></div>'
+  };
+});

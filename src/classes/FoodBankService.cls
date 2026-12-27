@@ -384,9 +384,44 @@ public with sharing class FoodBankService {
         return hh;
     }
 
+    private static final String DEFAULT_SIZES = 'Preemie,Newborn,1,2,3,4,5,6,7,8';
+    private static String sizeOptions(Food_Bank_Commodity__c item) {
+        if (String.isNotBlank(item.Size_Options__c)) return item.Size_Options__c;
+        return (item.Name == 'Diaper' || item.Name == 'Diapers') ? DEFAULT_SIZES : null;
+    }
+
+    @TestVisible
+    private static void validateSizes(Map<String,Integer> usage) {
+        if (usage == null || usage.isEmpty()) return;
+        Map<String, String> options = new Map<String, String>{
+            'Diaper' => DEFAULT_SIZES,
+            'Diapers' => DEFAULT_SIZES
+        };
+        for (Food_Bank_Commodity__c item : FoodBankSettings.commodities) {
+            if (sizeOptions(item) != null) options.put(item.Name, sizeOptions(item));
+        }
+        for (String item : options.keySet()) {
+            String prefix = item + ':';
+            Set<String> allowed = new Set<String>();
+            for (String label : options.get(item).split(',')) {
+                if (String.isNotBlank(label)) allowed.add(prefix + label.trim());
+            }
+            Integer total = 0;
+            for (String key : usage.keySet()) {
+                if (!key.startsWith(prefix)) continue;
+                if (!allowed.contains(key) || usage.get(key) == null || usage.get(key) <= 0)
+                    throw new FoodBankException('Invalid size or quantity for ' + item);
+                total += usage.get(key);
+            }
+            if (total != (usage.containsKey(item) ? usage.get(item) : 0))
+                throw new FoodBankException(item + ' size quantities must match Used Today.');
+        }
+    }
+
     @RemoteAction
     public static void checkIn( Id hhid, Id contactid, Map<String, Integer> commodityUsage, String visitNotes, String visitType, String visitDate, String householdComposition) {
 
+        validateSizes(commodityUsage);
         Food_Bank_Checkin__c fbc = new Food_Bank_Checkin__c();
 
         System.debug('*****FoodBankService::checkIn visittype: ' + visitType + ' visitDate: ' + visitDate);
@@ -422,7 +457,9 @@ public with sharing class FoodBankService {
             fbc.Visit_Type__c = visitType;
 
             if (commodityUsage != null && !commodityUsage.isEmpty()) {
-                fbc.Commodity_Usage_JSON__c = JSON.serializePretty(commodityUsage);
+                fbc.Commodity_Usage_JSON__c = JSON.serialize(commodityUsage);
+                if (fbc.Commodity_Usage_JSON__c.length() > 255)
+                    throw new FoodBankException('Commodity details exceed check-in storage. Shorten size labels.');
             }
 
             insert fbc;
@@ -519,6 +556,7 @@ public with sharing class FoodBankService {
         s.canReplaceId = ContactIdMaskController.canReplace();
         s.general = FoodBankSettings.general;
         s.commodities = FoodBankSettings.commodities;
+        for (Food_Bank_Commodity__c item : s.commodities) item.Size_Options__c = sizeOptions(item);
         s.boxes = FoodBankSettings.boxes;
         return s;
     }
@@ -593,12 +631,11 @@ public with sharing class FoodBankService {
                     if (quantity > 0) commodityUsage.put(commodityName, quantity);
                 }
             } catch (Exception commodityParseException) {
-                System.debug(LoggingLevel.WARN,
-                    'Unable to parse pending commodity usage for household ' + hhId +
-                    ': ' + commodityParseException.getMessage());
+                throw new FoodBankException('Unable to read pending commodities. Review this check-in.');
             }
         }
 
+        validateSizes(commodityUsage);
         if (commodityUsage != null && !commodityUsage.isEmpty())
             cv.Commodity_Usage_JSON__c = JSON.serializePretty(commodityUsage);
 

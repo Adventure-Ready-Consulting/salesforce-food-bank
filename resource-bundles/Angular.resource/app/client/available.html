@@ -27,7 +27,7 @@
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        <tr ng-repeat="comm in data.commodities | filter:{quarterlyReset:false}" 
+                                        <tr ng-repeat-start="comm in data.commodities | filter:{quarterlyReset:false}"
                                             ng-class="{danger: comm.remaining <= 0, warning: (comm.remaining > 0 && comm.remaining < comm.monthlyLimit)}"
                                             ng-form="commForm">
                                             
@@ -46,6 +46,9 @@
                                                         ng-options="v for v in rangeFromZeroTo(comm.remaining)" style="height:30px;" ng-disabled="!comm.remaining"></select> -->
                                                 </div>
                                             </td>
+                                        </tr>
+                                        <tr ng-repeat-end ng-if="comm.sizes.length">
+                                            <td colspan="4" style="padding:0;border:0"><div size-breakdown="comm"></div></td>
                                         </tr>
                                     </tbody>
                                 </table>
@@ -64,7 +67,7 @@
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        <tr ng-repeat="comm in data.commodities | filter:{quarterlyReset:true}" 
+                                        <tr ng-repeat-start="comm in data.commodities | filter:{quarterlyReset:true}"
                                             ng-class="{danger: comm.remaining <= 0, warning: (comm.remaining > 0 && comm.remaining < comm.monthlyLimit)}"
                                             ng-form="commForm">
                                             
@@ -84,6 +87,9 @@
                                                 </div>
                                             </td>
                                         </tr>
+                                        <tr ng-repeat-end ng-if="comm.sizes.length">
+                                            <td colspan="4" style="padding:0;border:0"><div size-breakdown="comm"></div></td>
+                                        </tr>
                                     </tbody>
                                 </table>
                             </div>
@@ -94,4 +100,3 @@
         </div>
     </form>    
 </div>
-    

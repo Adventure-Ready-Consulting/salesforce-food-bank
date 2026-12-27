@@ -22,12 +22,13 @@ angular.module('clientController', [
 ]);
 
 angular.module('clientController')
-  .controller('clientController', ['$scope', '$location', '$timeout', '$window', '$routeParams', '$alert', '$q',
+  .controller('clientController', ['sizeUsage', '$scope', '$location', '$timeout', '$window', '$routeParams', '$alert', '$q',
     'foundSettings', 'foundHousehold', 'fbHouseholdDetail', 'fbSaveHousehold', 'fbSaveHouseholdMembers',
     'fbSaveHouseholdAndMembers', 'fbCheckIn', 'fbVisitHistory', 'fbUpcomingAppointments', 'fbConfirmHouseholdReview',
-  function($scope, $location, $timeout, $window, $routeParams, $alert, $q, foundSettings, foundHousehold,
+  function(sizeUsage, $scope, $location, $timeout, $window, $routeParams, $alert, $q, foundSettings, foundHousehold,
     fbHouseholdDetail, fbSaveHousehold, fbSaveHouseholdMembers, fbSaveHouseholdAndMembers, fbCheckIn, fbVisitHistory, fbUpcomingAppointments, fbConfirmHouseholdReview) {
 
+    $scope.sizesValid = sizeUsage.valid;
     $scope.contactid = $routeParams.clientContactId;
     // Show the annual-review reminder once when this household is opened for check-in.
     $scope.review = { visible: false, editing: false, saving: false, verified: [false, false, false, false] };
@@ -281,13 +282,8 @@ angular.module('clientController')
         $scope.data.visitType = 'Food Bank';
       }
 
-      // gather the commodity usage for this visit        
-      var comms = {};
-      _.forEach( $scope.data.commodities, function(v) {
-        if (v.ptsUsed > 0) {
-          comms[v.name] = v.ptsUsed;
-        }
-      });
+      if (!sizeUsage.valid($scope.data.commodities)) return;
+      var comms = sizeUsage.collect($scope.data.commodities);
 
       $scope.saveAll().then(function() {
 
@@ -310,7 +306,9 @@ angular.module('clientController')
     };
 
     $scope.recordVisit = function() {
+      if (!sizeUsage.valid($scope.data.commodities)) return;
       $scope.saveAll().then(function() {
+        sizeUsage.remember($scope.data.household.id, $scope.data.commodities);
         $location.url('/log_visit/' + $scope.data.household.id + '/' + $scope.contactid);
       });
     };

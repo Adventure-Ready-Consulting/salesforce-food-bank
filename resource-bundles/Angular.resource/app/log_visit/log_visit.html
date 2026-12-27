@@ -17,7 +17,7 @@
                 </p>
             </div>
             <div class="panel-btnbar text-center">
-                <a class="btn btn-success" ng-click="recordVisit();" ng-disabled="logging || (pointsRemaining == 0)" >
+                <a class="btn btn-success" ng-click="recordVisit();" ng-disabled="!sizesValid(commodities) || logging || (pointsRemaining == 0)" >
                     Record Visit
                     <i ng-show="logging" class="fa fa-refresh fa-spin"></i>
                 </a>
@@ -111,7 +111,7 @@
                                 <table class="table table-condensed" style="vertical-align:middle; font-size:13px; margin-top:6px;">
                                     <thead><tr><th>Item</th><th class="text-center">Available</th><th class="text-center">Monthly Limit</th><th>Used Today</th></tr></thead>
                                     <tbody>
-                                        <tr ng-repeat="comm in commodities | filter:{quarterlyReset:false}" ng-class="{danger: comm.remaining <= 0, warning: (comm.remaining > 0 && comm.remaining < comm.monthlyLimit)}" ng-form="commForm">
+                                        <tr ng-repeat-start="comm in commodities | filter:{quarterlyReset:false}" ng-class="{danger: comm.remaining <= 0, warning: (comm.remaining > 0 && comm.remaining < comm.monthlyLimit)}" ng-form="commForm">
                                             <td style="vertical-align:middle;">{{comm.name}}</td>
                                             <td class="text-center" style="vertical-align:middle;">{{comm.remaining}}</td>
                                             <td class="text-center" style="vertical-align:middle;">{{comm.monthlyLimit}}</td>
@@ -121,6 +121,9 @@
                                                 <span ng-show="commForm.ptsUsed.$error.min" class="help-block">Cannot be negative</span>
                                                 <span ng-show="commForm.ptsUsed.$error.max" class="help-block">Only {{comm.remaining}} available</span>
                                             </div></td>
+                                        </tr>
+                                        <tr ng-repeat-end ng-if="comm.sizes.length">
+                                            <td colspan="4" style="padding:0;border:0"><div size-breakdown="comm"></div></td>
                                         </tr>
                                     </tbody>
                                 </table>
@@ -132,7 +135,7 @@
                                 <table class="table table-condensed" style="vertical-align:middle; font-size:13px; margin-top:6px;">
                                     <thead><tr><th>Item</th><th class="text-center">Available</th><th class="text-center">Quarterly Limit</th><th>Used Today</th></tr></thead>
                                     <tbody>
-                                        <tr ng-repeat="comm in commodities | filter:{quarterlyReset:true}" ng-class="{danger: comm.remaining <= 0, warning: (comm.remaining > 0 && comm.remaining < comm.monthlyLimit)}" ng-form="commForm">
+                                        <tr ng-repeat-start="comm in commodities | filter:{quarterlyReset:true}" ng-class="{danger: comm.remaining <= 0, warning: (comm.remaining > 0 && comm.remaining < comm.monthlyLimit)}" ng-form="commForm">
                                             <td style="vertical-align:middle;">{{comm.name}}</td>
                                             <td class="text-center" style="vertical-align:middle;">{{comm.remaining}}</td>
                                             <td class="text-center" style="vertical-align:middle;">{{comm.monthlyLimit}}</td>
@@ -143,6 +146,9 @@
                                                 <span ng-show="commForm.ptsUsed.$error.max" class="help-block">Only {{comm.remaining}} available</span>
                                             </div></td>
                                         </tr>
+                                        <tr ng-repeat-end ng-if="comm.sizes.length">
+                                            <td colspan="4" style="padding:0;border:0"><div size-breakdown="comm"></div></td>
+                                        </tr>
                                     </tbody>
                                 </table>
                             </div>
@@ -151,7 +157,7 @@
                 </div>
             </div>   
             <div class="panel-footer text-center">
-                <a class="btn btn-success" ng-click="recordVisit();" ng-disabled="logging || (pointsRemaining == 0) || visitForm.$invalid" >
+                <a class="btn btn-success" ng-click="recordVisit();" ng-disabled="!sizesValid(commodities) || logging || (pointsRemaining == 0) || visitForm.$invalid" >
                     Record Visit
                     <i ng-show="logging" class="fa fa-refresh fa-spin"></i>
                 </a>
@@ -160,4 +166,3 @@
         </div>
     </form>
 </div>
-

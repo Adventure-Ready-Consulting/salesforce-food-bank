@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Size_Options__c</fullName>
+    <inlineHelpText>Comma-separated sizes requiring quantities. Diaper defaults to Preemie, Newborn and 1 through 8.</inlineHelpText>
+    <label>Size Options</label>
+    <length>255</length>
+    <type>Text</type>
+</CustomField>

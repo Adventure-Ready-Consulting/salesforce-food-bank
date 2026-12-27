@@ -7,9 +7,10 @@ angular.module('logVisitController', [
   ]);
 
 angular.module('logVisitController')
-  .controller('logVisitController', ['$scope', '$routeParams', '$timeout', '$window', '$location', 'foundHousehold', 'foundSettings', 'fbLogVisit', 'fbCustomLabel', '$alert',
-    function($scope, $routeParams, $timeout, $window, $location, foundHousehold, foundSettings, fbLogVisit, fbCustomLabel, $alert) {
+  .controller('logVisitController', ['sizeUsage', '$scope', '$routeParams', '$timeout', '$window', '$location', 'foundHousehold', 'foundSettings', 'fbLogVisit', 'fbCustomLabel', '$alert',
+    function(sizeUsage, $scope, $routeParams, $timeout, $window, $location, foundHousehold, foundSettings, fbLogVisit, fbCustomLabel, $alert) {
 
+    $scope.sizesValid = sizeUsage.valid;
     $scope.contactid = $routeParams.clientContactId;
       
     $scope.data = {};
@@ -28,6 +29,7 @@ angular.module('logVisitController')
     $scope.ratio =  Math.floor($scope.ptsRemaining * 100 / $scope.ptsMonthly);
     $scope.boxType = foundHousehold.defaultBox;
     $scope.commodities = foundHousehold.commodityAvailability;
+    sizeUsage.restore(foundHousehold.id, $scope.commodities);
 
     $scope.data.visitNotes = '';
     
@@ -43,14 +45,13 @@ angular.module('logVisitController')
 
     $scope.recordVisit = function() {
 
-      // gather the commodity usage for this visit        
-      var comms = {};
-      _.forEach( $scope.commodities, function(v) {
-        if (v.ptsUsed > 0) {
-          comms[v.name] = v.ptsUsed;
-        }
-      });
+      if (!sizeUsage.valid($scope.commodities)) return;
+      var comms = sizeUsage.collect($scope.commodities);
 
+      // Distinguish an explicit clear from bulk checkout's empty map.
+      if (!Object.keys(comms).length && foundHousehold.pendingcommodityusage) {
+        angular.forEach($scope.commodities, function(item){ comms[item.name] = 0; });
+      }
       $scope.logging = true;
 
       fbLogVisit( $scope.data.household.id, $scope.contactid, $scope.boxType, $scope.checkoutWeight, $scope.ptsUsed, comms, $scope.data.visitNotes ).then(

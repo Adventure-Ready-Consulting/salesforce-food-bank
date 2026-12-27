@@ -161,6 +161,7 @@
         <members>FoodBank_Online_Reservation_Rule__c.Rule_Key__c</members>
         <members>FoodBank_Online_Reservation_Rule__c.Slot_Time__c</members>
         <members>FoodBank_Online_Reservation_Rule__c.Weekday__c</members>
+        <members>Food_Bank_Commodity__c.Size_Options__c</members>
         <name>CustomField</name>
     </types>
     <types>
